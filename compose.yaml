@@ -1,0 +1,44 @@
+# Start this with ./cage, which sets the variables below. Not with compose directly.
+services:
+  proxy:
+    build: ./proxy
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp", "/run"]
+    networks: [inside, outside]
+
+  claude:
+    build: .
+    depends_on: [proxy]
+    stdin_open: true
+    tty: true
+    # This network has no gateway. The proxy is the only thing on it that can reach out.
+    networks: [inside]
+    environment:
+      HTTPS_PROXY: http://proxy:8888
+      HTTP_PROXY: http://proxy:8888
+      https_proxy: http://proxy:8888
+      http_proxy: http://proxy:8888
+      NO_PROXY: ""
+      DISABLE_AUTOUPDATER: "1"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512
+    mem_limit: 4g
+    tmpfs: ["/tmp:exec,size=1g", "/home/node/.cache", "/home/node/.npm"]
+    volumes:
+      - config:/home/node/.claude
+      - ${CAGE_WORKSPACE:?run ./cage}:/workspace
+
+networks:
+  inside:
+    internal: true
+  outside: {}
+
+volumes:
+  config:
+    name: ${CAGE_VOLUME:?run ./cage}
+    external: true

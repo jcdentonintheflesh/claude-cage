@@ -1,0 +1,59 @@
+#!/bin/sh
+# Claude Code in a container that sees one folder and reaches only the hosts you allow.
+#
+#   ./cage [folder]      open Claude on a folder (default: the current one)
+#   ./cage log           which hosts the proxy passed and refused
+#   ./cage rebuild       rebuild the images, to update Claude Code or after editing config/
+#   ./cage test          check the isolation: what the box can see and reach
+#   ./cage reset         forget this profile's Claude sign-in
+#
+# CAGE_PROFILE picks the sign-in. Each profile has its own volume, so
+#   CAGE_PROFILE=client ./cage ~/code/client
+# is a second Claude account that never sees the first one's login or files.
+set -eu
+HERE="$(cd "$(dirname "$0")" && pwd)"
+PROFILE="${CAGE_PROFILE:-default}"
+case "$PROFILE" in *[!a-z0-9-]*|"") echo "CAGE_PROFILE is lowercase letters, digits and dashes" >&2; exit 1 ;; esac
+export CAGE_VOLUME="claude-cage-$PROFILE"
+export COMPOSE_PROJECT_NAME="claude-cage-$PROFILE"
+export CAGE_WORKSPACE="$(pwd)"
+
+case "${1:-}" in
+  log)     cd "$HERE"; exec docker compose logs proxy ;;
+  reset)   cd "$HERE"; docker compose down >/dev/null 2>&1 || true
+           docker volume rm "$CAGE_VOLUME" >/dev/null 2>&1 || true
+           echo "Profile '$PROFILE' is signed out."; exit 0 ;;
+  rebuild) cd "$HERE"; exec docker compose build --pull ;;
+  test)    # Prove the walls hold, in a throwaway folder: no sign-in needed.
+           CAGE_WORKSPACE="$(mktemp -d)"; chmod 755 "$CAGE_WORKSPACE"
+           CAGE_CMD='
+ok() { printf "  %-34s %s\n" "$1" "$2"; }
+ok "runs as" "$(whoami)"
+ok "claude code" "$(claude --version 2>&1 | head -1)"
+ok "host home folders visible" "$( { ls -A /Users 2>/dev/null; ls -A /home 2>/dev/null | grep -vx node; } | wc -l | tr -d " ")"
+ok "ssh keys visible" "$(ls ~/.ssh 2>/dev/null | wc -l | tr -d " ")"
+touch /etc/x 2>/dev/null && ok "system files" "WRITABLE" || ok "system files" "read-only"
+curl -s -o /dev/null -m 15 https://api.anthropic.com/ && ok "api.anthropic.com" "reachable" || ok "api.anthropic.com" "BLOCKED"
+curl -s -o /dev/null -m 15 https://example.com/ && ok "example.com" "REACHABLE" || ok "example.com" "refused by the proxy"
+curl -s -o /dev/null -m 8 --noproxy "*" https://api.anthropic.com/ && ok "around the proxy" "REACHABLE" || ok "around the proxy" "no route"
+curl -s -o /dev/null -m 8 --noproxy "*" http://host.docker.internal/ && ok "your machine" "REACHABLE" || ok "your machine" "no route"
+' ;;
+  "")      ;;
+  *)       [ -d "$1" ] || { echo "not a folder: $1" >&2; exit 1; }
+           CAGE_WORKSPACE="$(cd "$1" && pwd)" ;;
+esac
+
+# A home folder or the disk root would defeat the point.
+case "$CAGE_WORKSPACE" in
+  /|"$HOME"|/Users|/home) echo "refusing to mount $CAGE_WORKSPACE: pick a project folder" >&2; exit 1 ;;
+esac
+
+docker volume inspect "$CAGE_VOLUME" >/dev/null 2>&1 || docker volume create "$CAGE_VOLUME" >/dev/null
+cd "$HERE"
+docker compose up -d proxy
+trap 'docker compose down >/dev/null 2>&1' EXIT
+if [ -n "${CAGE_CMD:-}" ]; then
+  docker compose run --rm -T claude sh -c "$CAGE_CMD"      # for tests and scripts
+else
+  docker compose run --rm claude
+fi
