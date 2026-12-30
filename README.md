@@ -22,9 +22,9 @@ The built-in sandbox covers shell commands. The file tools, MCP servers and hook
 
 1. **Everything is inside.** File tools, MCP servers and hooks see the one folder you mounted and nothing else, because nothing else exists in there.
 2. **A network allowlist that cannot be argued with.** The container has no route to the internet. Its only way out is a proxy that passes the hosts in `proxy/allowlist` and refuses the rest, including your own machine and your local network.
-3. **A separate login per profile.** A work account, a client's account and your own can run side by side without seeing each other's sign-in or files.
+3. **A separate login per profile.** Your work seat and your personal login can run side by side without seeing each other's sign-in or files.
 
-The third one is the common case: you have a personal Claude account and a seat in a company's or a client's organisation, and you want to keep the two apart.
+The third one is the common case: your employer or a client gave you a seat in their Claude organisation, and you want it kept apart from your own.
 
 ## Use it
 
@@ -47,7 +47,7 @@ The first run builds two small images, then opens Claude Code on that folder. Si
 
 It refuses to mount your home folder or the disk root.
 
-## Two accounts
+## Work and personal
 
 ```bash
 CAGE_PROFILE=client ./cage ~/code/client-project

@@ -9,7 +9,7 @@
 #
 # CAGE_PROFILE picks the sign-in. Each profile has its own volume, so
 #   CAGE_PROFILE=client ./cage ~/code/client
-# is a second Claude account that never sees the first one's login or files.
+# keeps a work seat apart from your own login: neither sees the other's sign-in or files.
 set -eu
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PROFILE="${CAGE_PROFILE:-default}"
